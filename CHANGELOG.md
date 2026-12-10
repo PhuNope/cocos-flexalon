@@ -2,12 +2,19 @@
 
 Những thay đổi đáng chú ý của các bản phát hành ổn định.
 
-## Unreleased — Nested Layout
+## v0.5.13 — 2026-12-10
+
+**Hỗ trợ:** Cocos Creator >= 3.8.2  
+**Nâng cấp từ:** v0.5.12
+
+### Nested Layout & Dirty Propagation
 
 - Sửa layout bị mồ côi dưới node trung gian không có Layout; thống nhất owner trực tiếp và điều kiện lọc item, kể cả Skip Layout, drag và Curve Animator.
 - Dirty propagation chọn đúng owner cuối cùng, không nhảy qua node thường; xử lý chuyển owner, cấu hình cùng node và vòng đời arrange nested.
 - Sửa Refresh Flexalon Layouts và Flexalon Manager UpdateDirtyNodes/ForceUpdate; manual refresh không phụ thuộc Auto Update.
-- Thêm regression tests dùng FlexalonFlexibleLayout thực tế với Cocos mocks, kiểm tra intrinsic size, nested lifecycle, chuyển owner và manual refresh. Chưa kiểm thử Editor thực tế.
+- Thêm regression tests dùng FlexalonFlexibleLayout thực tế với Cocos mocks, kiểm tra intrinsic size, nested lifecycle, chuyển owner và manual refresh. Dev QA Windows/Linux đã pass; người dùng xác nhận bản dev đã kiểm thử OK trước khi phát hành. Xem [Release Notes](docs/releases/v0.5.13.md).
+
+---
 
 ## v0.5.12 — 2026-11-26
 

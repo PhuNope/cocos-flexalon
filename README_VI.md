@@ -1,4 +1,4 @@
-# Flexalon Cocos Creator 3.8.2+ — Unified Extension v0.5.12
+# Flexalon Cocos Creator 3.8.2+ — Unified Extension v0.5.13
 
 Đây là **một extension duy nhất**, bao gồm:
 
@@ -51,7 +51,7 @@ Không cần clone riêng vào thư mục submodule. Git chỉ tải source, kh�
 
 Sau khi clone project cha, chạy `npm install` (hoặc `npm ci` nếu có lockfile). Postinstall của extension tự sinh `dist/` từ source; không commit `dist/` và `node_modules/`. Bật/reload extension trong Creator khi build thành công. Muốn build thủ công dùng `npm run build` trong extension. TypeScript của extension không tự nạp @types/node từ project cha. Bản ZIP release vẫn có mã đã build, không cần npm install.
 
-## Nested Layout — quyền quản lý layout (dev)
+## Nested Layout — quyền quản lý layout (v0.5.13)
 
 Layout cha chỉ quản lý Node con trực tiếp nằm trong danh sách items và dùng Layout component enabled cuối cùng làm owner. Node trung gian không có Flexalon Layout, Skip Layout, đang kéo hoặc Ignore Parent Layout ngắt chuỗi ownership: layout active bên dưới tự update các child của mình khi bật Auto Update. Manual Refresh Layouts và Flexalon Manager ForceUpdate vẫn xử lý layout tắt Auto Update. Nested Layout dùng kích thước parent đã phân bổ; Dirty không nhảy qua node trung gian.
 
@@ -113,7 +113,7 @@ npm run release:check
 Lệnh `npm run release` sẽ tự build mã Editor (TypeScript → `dist`), copy các Custom Inspector và tài nguyên Guide Panel, kiểm tra UUID/.meta, đóng gói ZIP **và kiểm tra toàn vẹn từng file bên trong ZIP**, sau đó tạo:
 
 ```text
-release/flexalon-tools-v0.5.12.zip
+release/flexalon-tools-v0.5.13.zip
 └── flexalon-tools/
     ├── package.json
     ├── assets/flexalon/          # runtime TS + .meta
@@ -129,8 +129,8 @@ File này có thể upload trực tiếp lên GitHub Release, sau đó người 
 **Release tự động trên GitHub:** Tăng `version` trong `package.json` (và `package-lock.json`), commit & push. Sau đó tạo tag trùng với version và push tag:
 
 ```bash
-git tag v0.5.12
-git push origin v0.5.12
+git tag v0.5.13
+git push origin v0.5.13
 ```
 
 GitHub Actions sẽ chạy build + verify + tạo ZIP rồi tạo GitHub Release và đính kèm ZIP. Cũng có thể chạy bằng **Actions → Build and publish Flexalon extension → Run workflow**, nhập tag đã tồn tại. Tag phải đúng `v<version>` của `package.json`; cần cho phép Actions có quyền ghi Releases (`contents: write`). GitHub Release tồn tại thì workflow upload đè ZIP.
