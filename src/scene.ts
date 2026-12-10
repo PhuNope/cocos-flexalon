@@ -36,13 +36,20 @@ export const methods = {
             for(const child of node.children)syncObjects(child);
         };
         syncObjects(root);
-        const walk=(node:any, hasActiveAncestor:boolean):void=>{
-            const layout=node.components.find((c:any)=>js.getClassName(c).startsWith('Flexalon.') && js.getClassName(c).endsWith('Layout') && js.getClassName(c)!=='Flexalon.LayoutBase');
-            const active=!!(layout&&layout.enabled&&node.active);
-            if(active && !hasActiveAncestor && typeof layout.ForceUpdate==='function'){layout.ForceUpdate();refreshed++;}
-            for(const child of node.children)walk(child,hasActiveAncestor || active);
+        // The scene script cannot directly import asset-db runtime classes.
+        // Discover the last active layout and use its public ownership API.
+        const walk=(node:any, arrangedParent:any):void=>{
+            if (!node.activeInHierarchy) return;
+            const layouts=node.components.filter((c:any)=>c.enabledInHierarchy &&
+                typeof c.arrangeChildren==='function' && typeof c.measureIntrinsic==='function' &&
+                typeof c.GetParentLayoutOwner==='function' && typeof c.ForceUpdate==='function');
+            const layout=layouts[layouts.length-1] || null;
+            if (layout && (!arrangedParent || layout.GetParentLayoutOwner()!==arrangedParent)) {
+                layout.ForceUpdate();refreshed++;
+            }
+            for(const child of node.children)walk(child,layout);
         };
-        walk(root,false);return {refreshed,sized};
+        walk(root,null);return {refreshed,sized};
     }
 };
 export function load():void {}

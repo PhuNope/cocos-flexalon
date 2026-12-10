@@ -51,6 +51,10 @@ Không cần clone riêng vào thư mục submodule. Git chỉ tải source, kh�
 
 Sau khi clone project cha, chạy `npm install` (hoặc `npm ci` nếu có lockfile). Postinstall của extension tự sinh `dist/` từ source; không commit `dist/` và `node_modules/`. Bật/reload extension trong Creator khi build thành công. Muốn build thủ công dùng `npm run build` trong extension. TypeScript của extension không tự nạp @types/node từ project cha. Bản ZIP release vẫn có mã đã build, không cần npm install.
 
+## Nested Layout — quyền quản lý layout (dev)
+
+Layout cha chỉ quản lý Node con trực tiếp nằm trong danh sách items và dùng Layout component enabled cuối cùng làm owner. Node trung gian không có Flexalon Layout, Skip Layout, đang kéo hoặc Ignore Parent Layout ngắt chuỗi ownership: layout active bên dưới tự update các child của mình khi bật Auto Update. Manual Refresh Layouts và Flexalon Manager ForceUpdate vẫn xử lý layout tắt Auto Update. Nested Layout dùng kích thước parent đã phân bổ; Dirty không nhảy qua node trung gian.
+
 ## Scale To Fit: một tùy chọn dùng chung (v0.5.10)
 
 Các loại Flexalon Layout sử dụng chung nhóm **Scale To Fit** trong Inspector:

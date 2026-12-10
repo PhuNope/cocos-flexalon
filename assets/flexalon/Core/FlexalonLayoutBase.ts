@@ -67,12 +67,8 @@ export class LayoutBase extends FlexalonComponent implements Layout {
         Math.max(0, ui.width - this.paddingLeft - this.paddingRight),
         Math.max(0, ui.height - this.paddingTop - this.paddingBottom));
       if (this.showChildBounds) for (const child of this.node.children) {
-        // Cocos-Gizmos creates hidden DontSave drawing children; exclude them.
-        if ((child.hideFlags & CCObject.Flags.DontSave) !== 0 ||
-          (!child.active && !this.includeInactive)) continue;
+        if (!this.IsLayoutItem(child)) continue;
         const obj = child.getComponent(FlexalonObject);
-        if (obj?.skipLayout || child.getComponent(FlexalonInteractable)?.IsDragging ||
-          (child.getComponent(FlexalonCurveAnimator)?.enabledInHierarchy && child.getComponent(FlexalonCurveAnimator)?.ignoreParentLayout)) continue;
         const pts = quadInParent(this.node, child);
         if (!pts) continue;
         g.beginColor(this.node, boundsColor);
@@ -94,6 +90,7 @@ export class LayoutBase extends FlexalonComponent implements Layout {
     @property({tooltip: "Khoảng đệm phía trước theo trục Z.", visible: true}) public paddingFront = 0;
     @property({tooltip: "Khoảng đệm phía sau theo trục Z.", visible: true}) public paddingBack = 0;
     private _running = false;
+    private _lastOwnership: { parent: Node | null; owner: LayoutBase | null; automatic: boolean; active: boolean } | null = null;
     private _observedChildren = new Set<Node>();
     private _ownedChildren = new Set<Node>();
     /** A child belongs to its CURRENT layout, not to a global immortal scale cache. */
@@ -185,10 +182,59 @@ export class LayoutBase extends FlexalonComponent implements Layout {
         return state.baseline;
     }
 
-    /** If multiple layouts are enabled on one node, the last component owns it. */
+    /** The last enabled layout component is the only owner of this node. */
+    public static GetActiveLayoutOwner(node: Node | null): LayoutBase | null {
+        if (!node) return null;
+        const layouts = node.getComponents(LayoutBase);
+        for (let i = layouts.length - 1; i >= 0; i--) {
+            if (layouts[i].enabledInHierarchy) return layouts[i];
+        }
+        return null;
+    }
+
     private isActiveLayoutOwner(): boolean {
-        const layouts = this.node.getComponents(LayoutBase).filter(l => l.enabledInHierarchy);
-        return layouts.length === 0 || layouts[layouts.length - 1] === this;
+        return LayoutBase.GetActiveLayoutOwner(this.node) === this;
+    }
+
+    /** Exactly the same eligibility rule used for measurement and placement. */
+    public IsLayoutItem(node: Node): boolean {
+        if (node.parent !== this.node || (node.hideFlags & CCObject.Flags.DontSave) !== 0) return false;
+        if (!this.includeInactive && !node.active) return false;
+        if (node.getComponent(FlexalonObject)?.skipLayout ||
+            node.getComponent(FlexalonInteractable)?.IsDragging) return false;
+        const curve = node.getComponent(FlexalonCurveAnimator);
+        return !(curve?.enabledInHierarchy && curve.ignoreParentLayout);
+    }
+
+    /** A plain intermediate node or excluded child breaks the ownership chain.
+     * This relation deliberately does not check autoUpdate: manual refresh
+     * also arranges eligible nested layouts.
+     */
+    public GetParentLayoutOwner(): LayoutBase | null {
+        const owner = LayoutBase.GetActiveLayoutOwner(this.node.parent);
+        return owner && owner.IsLayoutItem(this.node) ? owner : null;
+    }
+
+    public IsArrangedByParentLayout(): boolean {
+        return this.GetParentLayoutOwner()?.autoUpdate === true;
+    }
+
+    private readOwnership() {
+        const owner = this.GetParentLayoutOwner();
+        return { parent: this.node.parent, owner, automatic: owner?.autoUpdate === true,
+            active: this.isActiveLayoutOwner() };
+    }
+
+    /** Detect transitions even without a size/transform event. */
+    private refreshOwnership(): void {
+        const current = this.readOwnership();
+        const previous = this._lastOwnership;
+        this._lastOwnership = current;
+        if (!previous || (previous.parent === current.parent && previous.owner === current.owner &&
+            previous.automatic === current.automatic && previous.active === current.active)) return;
+        if (previous.owner && previous.owner !== current.owner && previous.owner.enabledInHierarchy)
+            previous.owner.MarkDirty();
+        if (current.active) this.MarkDirty();
     }
 
     private recordPlacedChild(node: Node): void {
@@ -204,31 +250,38 @@ export class LayoutBase extends FlexalonComponent implements Layout {
         this.node.on(Node.EventType.CHILD_ADDED, this.onChildrenChanged, this);
         this.node.on(Node.EventType.CHILD_REMOVED, this.onChildrenChanged, this);
         this.node.on(Node.EventType.CHILDREN_ORDER_CHANGED, this.onChildrenChanged, this);
-        this.node.on(Node.EventType.SIZE_CHANGED, this.onLayoutNodeChanged, this);
+        this.node.on(Node.EventType.SIZE_CHANGED, this.onLayoutSizeChanged, this);
         this.node.on(Node.EventType.ANCHOR_CHANGED, this.onLayoutNodeChanged, this);
         this.node.on(Node.EventType.COMPONENT_ADDED, this.onLayoutNodeChanged, this);
         this.node.on(Node.EventType.COMPONENT_REMOVED, this.onLayoutNodeChanged, this);
         this.syncChildListeners();
+        this._lastOwnership = this.readOwnership();
     }
     protected onDisable(): void {
         this.releaseOwnedChildren();
         this.node.off(Node.EventType.CHILD_ADDED, this.onChildrenChanged, this);
         this.node.off(Node.EventType.CHILD_REMOVED, this.onChildrenChanged, this);
         this.node.off(Node.EventType.CHILDREN_ORDER_CHANGED, this.onChildrenChanged, this);
-        this.node.off(Node.EventType.SIZE_CHANGED, this.onLayoutNodeChanged, this);
+        this.node.off(Node.EventType.SIZE_CHANGED, this.onLayoutSizeChanged, this);
         this.node.off(Node.EventType.ANCHOR_CHANGED, this.onLayoutNodeChanged, this);
         this.node.off(Node.EventType.COMPONENT_ADDED, this.onLayoutNodeChanged, this);
         this.node.off(Node.EventType.COMPONENT_REMOVED, this.onLayoutNodeChanged, this);
         for (const child of this._observedChildren) this.unwatchChild(child);
         this._observedChildren.clear();
+        this._lastOwnership = null;
         super.onDisable();
     }
     private onLayoutNodeChanged(): void { if (!this._running) this.MarkDirty(); }
+    private onLayoutSizeChanged(): void {
+        // Parent placement assigns the allocated size and arranges us in
+        // the same pass. Do not bounce those writes back as dirty.
+        if (!this._running && !this.GetParentLayoutOwner()?._running) this.MarkDirty();
+    }
     private onChildrenChanged(child?: Node): void {
         // Cocos-Gizmos draws temporary DontSave nodes in Scene Editor:
         // these are not layout children and must not trigger a rebuild.
         if (child && (child.hideFlags & CCObject.Flags.DontSave) !== 0) return;
-        if (this._running) return;
+        // Structural changes during arrange require another pass.
         if (child && child.parent !== this.node) {
             const state=LayoutBase.childStates.get(child);
             if (state && state.owner===this) LayoutBase.releaseChild(child,state);
@@ -279,24 +332,40 @@ export class LayoutBase extends FlexalonComponent implements Layout {
     }
     protected lateUpdate(): void {
         super.lateUpdate();
+        this.refreshOwnership();
         if (!this._dirty || !this.autoUpdate || !this.enabledInHierarchy ||
             !this.isActiveLayoutOwner() || this.hasLayoutAncestor()) return;
         this.ForceUpdate();
     }
+
     public ForceUpdate(): void {
+        this.runArrange(() => this.getCurrentSize());
+    }
+
+    /** Root and nested passes share their guards but not their size source.
+     * Consume dirty before arranging: explicit invalidation during a pass
+     * must survive for the next frame.
+     */
+    private runArrange(resolveSize: () => Vec3): void {
         if (this._running || !this.node.activeInHierarchy || !this.enabledInHierarchy ||
             !this.isActiveLayoutOwner()) return;
         this._running = true;
-        try { const size = this.getCurrentSize(); this.arrangeChildren(size); this._dirty = false; }
-        finally { this._running = false; }
+        this._dirty = false;
+        try {
+            this._lastOwnership = this.readOwnership();
+            // The parent may consume a child's Inspector edit before its
+            // lateUpdate. Record the configuration used by this pass.
+            this.configurationChanged();
+            this.arrangeChildren(resolveSize());
+        } catch (error) {
+            this._dirty = true;
+            throw error;
+        } finally { this._running = false; }
     }
+
+    /** Kept for subclasses; only an eligible direct parent can arrange us. */
     protected hasLayoutAncestor(): boolean {
-        for(let n=this.node.parent;n;n=n.parent){
-            const active=n.getComponents(LayoutBase).filter(l=>l.enabledInHierarchy);
-            const l=active[active.length-1];
-            if(l && l.autoUpdate) return true;
-        }
-        return false;
+        return this.IsArrangedByParentLayout();
     }
     protected getCurrentSize(): Vec3 {
         const obj=this.node.getComponent(FlexalonObject);
@@ -373,8 +442,7 @@ export class LayoutBase extends FlexalonComponent implements Layout {
             if(sx>0)natural.x=sx;
             if(sy>0)natural.y=sy;
         }
-        const activeNested=item.node.getComponents(LayoutBase).filter(l=>l.enabledInHierarchy);
-        const nested=activeNested[activeNested.length-1];
+        const nested=LayoutBase.GetActiveLayoutOwner(item.node);
         if(nested && nested!==this && obj &&
             (obj.widthType===SizeType.Layout||obj.heightType===SizeType.Layout)){
             const intrinsic=nested.measureIntrinsic(inner);
@@ -409,8 +477,8 @@ export class LayoutBase extends FlexalonComponent implements Layout {
         return {scale:factor,visualSize:visual};
     }
     protected items(available: Vec3, measuringIntrinsic = false): Item[] {
-        return this.node.children.filter(n=>(n.hideFlags & CCObject.Flags.DontSave)===0).filter(n=>this.includeInactive || n.active).filter(n=>!n.getComponent(FlexalonObject)?.skipLayout && !n.getComponent(FlexalonInteractable)?.IsDragging &&
-            !(n.getComponent(FlexalonCurveAnimator)?.enabledInHierarchy && n.getComponent(FlexalonCurveAnimator)?.ignoreParentLayout)).map(n=>this.measureItem(n,available,measuringIntrinsic));
+        return this.node.children.filter(n=>this.IsLayoutItem(n))
+            .map(n=>this.measureItem(n,available,measuringIntrinsic));
     }
     protected measureItem(node: Node, available: Vec3, measuringIntrinsic = false): Item {
         // Restore the previous owner's state BEFORE the new layout measures
@@ -419,8 +487,7 @@ export class LayoutBase extends FlexalonComponent implements Layout {
         this.baseScale(node);
         const obj=node.getComponent(FlexalonObject);
         const natural=defaultAdapter.measure(node);
-        const activeNested=node.getComponents(LayoutBase).filter(l=>l.enabledInHierarchy);
-        const nested=activeNested[activeNested.length-1];
+        const nested=LayoutBase.GetActiveLayoutOwner(node);
         const needIntrinsic=!!obj && [0,1,2].some(axis=>obj.typeForAxis(axis)===SizeType.Layout);
         const intrinsic=needIntrinsic && nested && nested.enabledInHierarchy ? nested.measureIntrinsic(available) : natural;
         const size=new Vec3();
@@ -492,9 +559,9 @@ export class LayoutBase extends FlexalonComponent implements Layout {
         // No automatic multiplication of scale every frame.
         const result=item.node.getComponent(FlexalonResult);
         if(result){result.LayoutPosition.set(pos);result.LayoutSize.set(fit?.visualSize ?? item.size);result.LayoutRotation = q.clone();result.SiblingIndex=index;}
-        const activeNested=item.node.getComponents(LayoutBase).filter(l=>l.enabledInHierarchy);
-        const nested=activeNested[activeNested.length-1];
-        if(nested && nested!==this) nested.arrangeChildren(item.size.clone());
+        const nested=LayoutBase.GetActiveLayoutOwner(item.node);
+        if(nested && nested!==this && nested.GetParentLayoutOwner()===this)
+            nested.runArrange(()=>item.size.clone());
     }
     protected aligned(size: number, outer: number, alignment: Align): number { return (align01(alignment)-0.5)*(size-outer); }
     /** Used by parent nodes with SizeType.Layout; subclasses override to return minimum content dimensions. */

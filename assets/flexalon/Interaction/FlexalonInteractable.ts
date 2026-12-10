@@ -1,5 +1,5 @@
 import { _decorator, Canvas, CCObject, Node, EventTouch, UITransform, Vec3 } from 'cc';
-import { FlexalonComponent } from '../Core/FlexalonComponent';
+import { FlexalonComponent, findActiveLayoutOwner } from '../Core/FlexalonComponent';
 import { FlexalonObject } from '../Core/FlexalonObject';
 import { FlexalonLerpAnimator } from '../Animators/FlexalonLerpAnimator';
 import { FlexalonCurveAnimator } from '../Animators/FlexalonCurveAnimator';
@@ -33,22 +33,12 @@ export class FlexalonInteractable extends FlexalonComponent {
 
     /**
      * The dragged Node can move to Canvas before being dropped. Invalidating
-     * only this.node.parent would miss its original layout. Find the closest
-     * layout at each location, then let LayoutBase.MarkDirty bubble upwards.
+     * only this.node.parent would miss its original layout. Invalidate the
+     * direct owner at each location, then let MarkDirty bubble upwards.
      * No direct ForceUpdate here: multiple input events coalesce in lateUpdate.
      */
     private markLayoutDirty(from: Node | null): void {
-        for (let parent = from; parent; parent = parent.parent) {
-            const layout = parent.getComponents(FlexalonComponent).find(component => {
-                const candidate = component as FlexalonComponent & {
-                    arrangeChildren?: unknown; measureIntrinsic?: unknown;
-                };
-                return component.enabledInHierarchy &&
-                    typeof candidate.arrangeChildren === 'function' &&
-                    typeof candidate.measureIntrinsic === 'function';
-            });
-            if (layout) { layout.MarkDirty(); return; }
-        }
+        findActiveLayoutOwner(from)?.MarkDirty();
     }
 
     protected onEnable():void {

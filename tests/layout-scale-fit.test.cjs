@@ -47,6 +47,7 @@ class FlexalonComponent{
  onEnable(){}
  onDisable(){}
  MarkDirty(){this._dirty=true;}
+ configurationChanged(){return false;}
 }
 class FlexalonObject{
  constructor(widthType=SizeType.Component,heightType=SizeType.Component){
@@ -179,7 +180,7 @@ function createFlex({
  parent.layoutObject.size=v(600,100,1);
  parent.layoutObject.maxSize=ownerMax;
  const layout=new FlexalonFlexibleLayout();
- layout.node=parent;layout.gap=10;layout.wrapGap=10;
+ layout.node=parent;parent.layouts.push(layout);layout.gap=10;layout.wrapGap=10;
  layout.fitChildren=false;layout.fitItemSize=fitItemSize;layout.wrap=wrap;
  layout.maxItemsPerLine=maxItemsPerLine;
  function add(width,height,fitMode=FitMode.None){

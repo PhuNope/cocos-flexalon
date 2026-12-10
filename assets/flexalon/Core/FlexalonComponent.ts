@@ -1,4 +1,4 @@
-import { _decorator, Component } from 'cc';
+import { _decorator, Component, Node } from 'cc';
 const { ccclass, executeInEditMode } = _decorator;
 /** Common API used by Flexalon components. */
 @ccclass('Flexalon.FlexalonComponent')
@@ -42,14 +42,30 @@ export class FlexalonComponent extends Component {
 
     public MarkDirty(): void {
         this._dirty = true;
-        // Bubble invalidation through nested Flexalon layouts without
-        // importing LayoutBase (avoids a cyclic module import).
-        for (let parent = this.node?.parent; parent; parent = parent.parent) {
-            const layout = parent.getComponents(FlexalonComponent).find(c =>
-                c.enabledInHierarchy && typeof (c as any).arrangeChildren === 'function' &&
-                typeof (c as any).measureIntrinsic === 'function');
-            if (layout) { layout.MarkDirty(); break; }
+        // A container's Object, Modifier, Cloner, etc. can change its own layout.
+        if (!this.node) return;
+        if (!isLayoutComponent(this)) {
+            const own = findActiveLayoutOwner(this.node);
+            if (own) { own.MarkDirty(); return; }
         }
+        // Notify the direct parent even when an item has just been excluded:
+        // its old slot still needs to be removed. Never jump over plain nodes.
+        findActiveLayoutOwner(this.node.parent)?.MarkDirty();
     }
     public ForceUpdate(): void { this.MarkDirty(); }
+}
+
+/** Structural lookup avoids a circular dependency on LayoutBase. */
+function isLayoutComponent(component: FlexalonComponent): boolean {
+    const candidate = component as FlexalonComponent & { arrangeChildren?: unknown; measureIntrinsic?: unknown };
+    return typeof candidate.arrangeChildren === 'function' && typeof candidate.measureIntrinsic === 'function';
+}
+export function findActiveLayoutOwner(node: Node | null): FlexalonComponent | null {
+    if (!node) return null;
+    const components = node.getComponents(FlexalonComponent);
+    for (let i = components.length - 1; i >= 0; i--) {
+        const candidate = components[i];
+        if (candidate.enabledInHierarchy && isLayoutComponent(candidate)) return candidate;
+    }
+    return null;
 }

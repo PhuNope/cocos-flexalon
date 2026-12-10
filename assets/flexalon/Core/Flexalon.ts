@@ -25,12 +25,13 @@ export class Flexalon extends Component {
     public ForceUpdate(): void { this.UpdateDirtyNodes(); }
     public UpdateDirtyNodes(): void {
         const scene=director.getScene();if(!scene)return;
-        const walk=(node:Node, parentLayout:boolean):void=>{
-            const layout=node.getComponent(LayoutBase);
-            const active=!!(layout && layout.enabledInHierarchy && node.activeInHierarchy);
-            if(active && !parentLayout) layout!.ForceUpdate();
-            for(const child of node.children) walk(child,parentLayout || active);
+        const walk=(node:Node, arrangedParent:LayoutBase|null):void=>{
+            if (!node.activeInHierarchy) return;
+            const layout=LayoutBase.GetActiveLayoutOwner(node);
+            if(layout && (!arrangedParent || layout.GetParentLayoutOwner()!==arrangedParent))
+                layout.ForceUpdate();
+            for(const child of node.children) walk(child,layout);
         };
-        walk(scene,false);
+        walk(scene,null);
     }
 }

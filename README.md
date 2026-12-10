@@ -111,6 +111,10 @@ After user confirmation, the updater shows download progress in the Guide, downl
 
 Save open scenes and back up the project before updating. The first project startup after cleaning caches may take longer. Never delete `assets/`, `settings/`, `local/`, or `build/`. Editor shutdown and file replacement must also be tested on the target Windows Cocos Creator installation.
 
+## Nested layout ownership (development)
+
+A Flexalon layout is arranged by its direct parent only when that parent's last enabled layout includes the node in its layout items. A plain UI node or an excluded item (Skip Layout, dragging, Ignore Parent Layout) breaks that chain: an active layout beneath it can update its own children independently. Auto Update controls autonomous updates; manual Refresh Layouts and Flexalon manager ForceUpdate also refresh manual layouts. Parent-assigned nested sizes are preserved. The event-driven dirty scheduler stops at plain nodes and targets the active owner.
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for the stable v0.5.6 improvements (event-driven Dirty Layout and Interactable drag/drop fixes). Release notes: [docs/releases/v0.5.6.md](docs/releases/v0.5.6.md).
