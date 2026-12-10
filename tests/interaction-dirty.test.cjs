@@ -48,7 +48,8 @@ function compile(relative,mocks={}){
  mod.require=name=>name==='cc'?cc:Object.hasOwn(mocks,name)?mocks[name]:native(name);
  mod._compile(output,file);return mod.exports;
 }
-const {FlexalonComponent}=compile('Core/FlexalonComponent.ts');
+const componentModule=compile('Core/FlexalonComponent.ts');
+const {FlexalonComponent}=componentModule;
 class FlexalonObject extends FlexalonComponent{constructor(){super();this.skipLayout=false;}}
 class FlexalonLerpAnimator extends Component{SuspendForDrag(){this.suspended=true;}ResumeAfterDrag(){this.suspended=false;}}
 class FlexalonCurveAnimator extends Component{SuspendForDrag(){this.suspended=true;}ResumeAfterDrag(){this.suspended=false;}}
@@ -68,7 +69,7 @@ const {LayoutBase}=compile('Core/FlexalonLayoutBase.ts',{
  './FlexalonGizmos':{syncGizmosSelection(){},flexalonGizmos(){},rect(){},drawLocalLineList(){},quadInParent(){}}
 });
 const {FlexalonInteractable}=compile('Interaction/FlexalonInteractable.ts',{
- '../Core/FlexalonComponent':{FlexalonComponent},
+ '../Core/FlexalonComponent':componentModule,
  '../Core/FlexalonObject':{FlexalonObject},
  '../Animators/FlexalonLerpAnimator':{FlexalonLerpAnimator},
  '../Animators/FlexalonCurveAnimator':{FlexalonCurveAnimator},
@@ -162,5 +163,16 @@ function attached(parent,withObject=false){
  assert.equal(it.IsDragging,false);
  assert.equal(obj.skipLayout,false);
  assert.equal(layout._dirty,true,'failed DropTarget must not leave layout stale');
+}
+// Drag invalidation must target the last enabled layout, not the old one.
+{
+ const parent=new Node(),first=addLayout(parent);
+ const last=parent.addComponent(Layout);last.onEnable();last.lateUpdate();
+ const {node,it}=attached(parent);
+ first._dirty=false;last._dirty=false;
+ it.startDrag(touch(0,0,9,node));
+ assert.equal(first._dirty,false,'inactive owner must not receive drag invalidation');
+ assert.equal(last._dirty,true,'last enabled owner must receive drag invalidation');
+ it.cancelDrag(touch(0,0,9,node));
 }
 console.log('PASS: Interactable drag start/end, Canvas reparent, drop to other layout, cancel/disable, failed custom drop, no per-frame relayout');
