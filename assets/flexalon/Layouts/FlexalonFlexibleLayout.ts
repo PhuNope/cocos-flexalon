@@ -228,8 +228,9 @@ export class FlexalonFlexibleLayout extends LayoutBase {
         const main=axisIndex(this.direction), mainSign=axisSign(this.direction);
         // Wrapping only works across perpendicular axes; never on same axis.
         const wrapAxis=axisIndex(this.wrapDirection);
-        const cross=this.wrap && wrapAxis!==main ? wrapAxis : (main===0 ? 1 : 0);
-        const crossSign=this.wrap && wrapAxis!==main ? axisSign(this.wrapDirection) : 1;
+        const canWrap=this.wrap && wrapAxis!==main;
+        const cross=canWrap ? wrapAxis : (main===0 ? 1 : 0);
+        const crossSign=canWrap ? axisSign(this.wrapDirection) : 1;
         const depth=[0,1,2].find(a=>a!==main && a!==cross)!;
         const items=this.items(content);
         if(items.some(item=>this.shouldFit(item))){
@@ -245,7 +246,7 @@ export class FlexalonFlexibleLayout extends LayoutBase {
             }
         }
         if(!items.length)return;
-        const lines = this.formLines(items, main, axisValue(content, main), this.wrap && cross !== main);
+        const lines = this.formLines(items, main, axisValue(content, main), canWrap);
         const lineCross=lines.map(g=>g.reduce((v,i)=>Math.max(v,axisValue(i.outer,cross)),0));
         const overallCross=lineCross.reduce((a,b)=>a+b,0)+Math.max(0,lines.length-1)*this.wrapGap;
         // Start on negative side of the content box, then apply alignment.
@@ -270,7 +271,10 @@ export class FlexalonFlexibleLayout extends LayoutBase {
                 const mainOuter=axisValue(i.outer,main), crossOuter=axisValue(i.outer,cross);
                 const pos=new Vec3();
                 setAxis(pos,main,mainSign*(cursor+mainOuter/2));
-                setAxis(pos,cross,crossSign*(crossCursor + (lineCross[row]-crossOuter)*align01(this.crossAlign)+crossOuter/2));
+                // Without wrapping, align directly to the content box, not the line.
+                setAxis(pos,cross,canWrap
+                    ? crossSign*(crossCursor + (lineCross[row]-crossOuter)*align01(this.crossAlign)+crossOuter/2)
+                    : this.aligned(axisValue(content,cross),crossOuter,this.crossAlign));
                 setAxis(pos,depth,this.aligned(axisValue(content,depth),axisValue(i.outer,depth),Align.Center));
                 this.place(i,pos,size,itemIndex++);
                 cursor+=mainOuter+gap;
@@ -283,7 +287,8 @@ export class FlexalonFlexibleLayout extends LayoutBase {
         const {lines,fitted,main,cross,depth,content}=this.allocateFitLines(items,size,false);
         const mainSign=axisSign(this.direction);
         const wrapAxis=axisIndex(this.wrapDirection);
-        const crossSign=this.wrap&&wrapAxis!==main?axisSign(this.wrapDirection):1;
+        const canWrap=this.wrap&&wrapAxis!==main;
+        const crossSign=canWrap?axisSign(this.wrapDirection):1;
         const lineCross=lines.map(line=>line.reduce((v,item)=>Math.max(v,axisValue(item.outer,cross)),0));
         const overallCross=lineCross.reduce((sum,v)=>sum+v,0)+Math.max(0,lines.length-1)*this.wrapGap;
         const availableCross=axisValue(this.contentSize(size),cross);
@@ -309,8 +314,9 @@ export class FlexalonFlexibleLayout extends LayoutBase {
                 const mainOuter=axisValue(item.outer,main),crossOuter=axisValue(item.outer,cross);
                 const pos=new Vec3();
                 setAxis(pos,main,mainSign*(cursor+mainOuter/2));
-                setAxis(pos,cross,crossSign*(crossCursor+
-                    (lineCross[row]-crossOuter)*align01(this.crossAlign)+crossOuter/2));
+                setAxis(pos,cross,canWrap
+                    ? crossSign*(crossCursor+(lineCross[row]-crossOuter)*align01(this.crossAlign)+crossOuter/2)
+                    : this.aligned(availableCross,crossOuter,this.crossAlign));
                 setAxis(pos,depth,this.aligned(axisValue(this.contentSize(size),depth),
                     axisValue(item.outer,depth),Align.Center));
                 this.place(item,pos,size,itemIndex++,null,fitted.get(item));
